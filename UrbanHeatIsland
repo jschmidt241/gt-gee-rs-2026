@@ -36,3 +36,10 @@ var tir_mean = ee.Number(tir_img.reduceRegion({
 }).values().get(0))
 
 print(tir_mean)
+
+var uhi = tir_img.expression('(tir-mean)/mean',{
+  'tir':tir_img,
+  'mean':tir_mean
+}).rename('uhi')
+
+Map.addLayer(uhi.clip(roi),[],'uhi',false)
