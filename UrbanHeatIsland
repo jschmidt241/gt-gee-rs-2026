@@ -6,7 +6,8 @@ var table = ee.FeatureCollection("FAO/GAUL/2015/level2"),
          [-84.26448310421604, 33.80434628027999],
          [-84.57896674679417, 33.89672750858152],
          [-84.75200141476292, 33.715292217054994]]),
-    imageCollection = ee.ImageCollection("LANDSAT/LC09/C02/T1_L2");
+    imageCollection = ee.ImageCollection("LANDSAT/LC09/C02/T1_L2"),
+    imageCollection2 = ee.ImageCollection("GOOGLE/DYNAMICWORLD/V1");
 /***** End of imports. If edited, may not auto-convert in the playground. *****/
 
 var roi = table.filterBounds(geometry)
@@ -14,6 +15,14 @@ Map.centerObject(roi)
 Map.addLayer(roi)
 
 var time_start = "2024", time_end = "2025"
+
+var built = imageCollection2.select("label")
+.filterDate(time_start,time_end)
+.filterBounds(roi)
+.mode().eq(6);
+
+Map.addLayer(built.clip(roi),[],'built',false)
+
 var landsat = imageCollection.select("ST_B10")
 .filterBounds(roi)
 .filterDate(time_start,time_end)
@@ -43,3 +52,17 @@ var uhi = tir_img.expression('(tir-mean)/mean',{
 }).rename('uhi')
 
 Map.addLayer(uhi.clip(roi),[],'uhi',false)
+
+var uhibuilt = uhi
+.updateMask(built)
+
+var uhi_class = ee.Image.constant(0).where(uhi.lt(0),1) //None
+.where(uhi.gte(0).and(uhi.lt(0.005)),2) // Weak
+.where(uhi.gte(0.005).and(uhi.lt(0.010)),3) // Middle
+.where(uhi.gte(0.010).and(uhi.lt(0.015)),4) // Strong
+.where(uhi.gte(0.015).and(uhi.lt(0.020)),5) // Stronger
+.where(uhi.gte(0.020),6) // Strongest
+
+Map.addLayer(uhi_class.clip(roi),{min: 1, max: 6,
+  palette:['white','yellow','orange','red','brown','saddlebrown']},
+  'uhi_class',false)
