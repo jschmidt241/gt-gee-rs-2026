@@ -24,3 +24,7 @@ var landsat = imageCollection.select("ST_B10")
   return img.multiply(gain).add(offset)
   .copyProperties(img, img.propertyNames())
 })
+//print(landsat)
+
+var tir_img = landsat.median()
+Map.addLayer(tir_img.clip(roi),[],"tir_median",false)
