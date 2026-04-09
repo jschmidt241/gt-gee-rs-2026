@@ -28,3 +28,11 @@ var landsat = imageCollection.select("ST_B10")
 
 var tir_img = landsat.median()
 Map.addLayer(tir_img.clip(roi),[],"tir_median",false)
+
+var tir_mean = ee.Number(tir_img.reduceRegion({
+  reducer:ee.Reducer.mean(),
+  geometry:roi,
+  scale: 100
+}).values().get(0))
+
+print(tir_mean)
