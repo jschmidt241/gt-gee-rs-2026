@@ -78,3 +78,43 @@ var uhi_class_ = ee.Image.constant(0).where(uhi.lt(0),1) //None
 Map.addLayer(uhi_class_.clip(roi),{min: 1, max: 6,
   palette:['white','yellow','orange','red','brown','saddlebrown']},
   'uhi_class',false)
+  
+Export.image.toDrive({
+  image: uhi.clip(roi),
+  description: "uhi",
+  scale: 100,
+  region: roi,
+  maxPixels:1e13,
+  folder: "Lab5",
+  crs:"EPSG:32616"
+})
+
+Export.image.toDrive({
+  image: uhibuilt.clip(roi),
+  description: "uhibuilt",
+  scale: 100,
+  region: roi,
+  maxPixels: 1e13,
+  folder: "Lab5",
+  crs:"EPSG:32616"
+})
+
+Export.image.toDrive({
+  image: uhi_class.clip(roi),
+  description: 'uhiclass',
+  scale: 100,
+  region: roi,
+  maxPixels: 1e13,
+  folder: "Lab5",
+  crs: "EPSG: 32616"
+})
+
+Export.image.toDrive({
+  image: uhi_class_.clip(roi),
+  description: 'uhiclassbuilt',
+  scale:100,
+  region:roi,
+  maxPixels:1e13,
+  folder:"Lab5",
+  crs:"EPSG: 32616"
+})
