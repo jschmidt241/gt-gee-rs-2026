@@ -66,3 +66,15 @@ var uhi_class = ee.Image.constant(0).where(uhi.lt(0),1) //None
 Map.addLayer(uhi_class.clip(roi),{min: 1, max: 6,
   palette:['white','yellow','orange','red','brown','saddlebrown']},
   'uhi_class',false)
+  
+var uhi_class_ = ee.Image.constant(0).where(uhi.lt(0),1) //None
+.where(uhi.gte(0).and(uhi.lt(0.005)),2) // Weak
+.where(uhi.gte(0.005).and(uhi.lt(0.010)),3) // Middle
+.where(uhi.gte(0.010).and(uhi.lt(0.015)),4) // Strong
+.where(uhi.gte(0.015).and(uhi.lt(0.020)),5) // Stronger
+.where(uhi.gte(0.020),6) // Strongest
+.updateMask(built)
+
+Map.addLayer(uhi_class_.clip(roi),{min: 1, max: 6,
+  palette:['white','yellow','orange','red','brown','saddlebrown']},
+  'uhi_class',false)
