@@ -1,0 +1,63 @@
+/**** Start of imports. If edited, may not auto-convert in the playground. ****/
+var table = ee.FeatureCollection("FAO/GAUL/2015/level2"),
+    geometry = /* color: #98ff00 */ee.Geometry.MultiPoint(
+        [[-84.40146878422493, 33.793219492759],
+         [-84.28336575688118, 33.79892567210197],
+         [-84.38498929203743, 33.60813365279039],
+         [-84.5539040869593, 33.85938778034105],
+         [-84.68711331547493, 33.73156852561458]]),
+    imageCollection = ee.ImageCollection("MODIS/061/MCD12Q1"),
+    imageCollection2 = ee.ImageCollection("MODIS/061/MCD19A2_GRANULES");
+/***** End of imports. If edited, may not auto-convert in the playground. *****/
+
+var roi = table.filterBounds(geometry);
+Map.centerObject(roi)
+Map.addLayer(roi)
+
+var urban = imageCollection.select("LC_Type1")
+.map(function(img){
+  var thr = img.eq(13)
+  var mask = thr.updateMask(thr)
+  var area = mask.multiply(ee.Image.pixelArea().divide(1e6))
+  return area
+  .copyProperties(img, ["system:time_start","system:time_end"])
+})
+
+print(
+  ui.Chart.image.series(urban, roi, ee.Reducer.sum(), 500, "system:time_start")
+  )
+  
+var time_start = ee.Date("2001")
+var time_end = ee.Date("2024")
+
+var time_dif = time_end.difference(time_start,"year").round()
+
+var aod = imageCollection2.select("Optical_Depth_047")
+.filterDate(time_start,time_end)
+.filterBounds(roi)
+
+var list = ee.List.sequence(0,time_dif.subtract(1),1).map(function(delta){
+  return time_start.advance(delta,'year')})
+
+var freq = ee.ImageCollection(list.map(function(date){
+  var start_date = ee.Date(date)
+  var end_date = start_date.advance(1,"year")
+  var dust = aod.filterDate(start_date,end_date).map(function(img){
+    var bands = img.multiply(0.001)
+    var thr = bands.gt(0.5)
+    return thr
+  }).sum()
+  return dust
+  .set("system:time_start",start_date.millis())
+  .set("system:time_end", end_date.millis())
+  .set("system:index", start_date.format("YYYY-MM_dd"))
+}))
+// print(ui.Chart.image.series(freq,roi,ee.Reducer.mean(),1000,"system:time_start"))
+
+Export.image.toDrive({
+  image: freq.toBands().clip(roi).float(),
+  description: 'aod_dust',
+  scale: 1000,
+  region: roi,
+  folder: "Lab5"
+})
