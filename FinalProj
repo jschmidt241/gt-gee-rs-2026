@@ -84,7 +84,7 @@ var chartNDVI = ui.Chart.feature.byFeature({
 })
 .setChartType('ScatterChart')
 .setOptions({
-  title: 'LST vs NDVI — Phoenix Metro (Summer 2020–2024)',
+  title: 'LST vs NDVI in Phoenix (Summer 2024)',
   hAxis: {title: 'NDVI', viewWindow: {min: -0.1, max: 0.6}},
   vAxis: {title: 'LST (°C)', viewWindow: {min: 20, max: 60}},
   pointSize: 2,
@@ -102,7 +102,7 @@ var chartNDBI = ui.Chart.feature.byFeature({
 })
 .setChartType('ScatterChart')
 .setOptions({
-  title: 'LST vs NDBI — Phoenix Metro (Summer 2020–2024)',
+  title: 'LST vs NDBI in Phoenix (Summer 2024)',
   hAxis: {title: 'NDBI', viewWindow: {min: -0.4, max: 0.4}},
   vAxis: {title: 'LST (°C)', viewWindow: {min: 20, max: 60}},
   pointSize: 2,
@@ -120,7 +120,7 @@ var chartCollinearity = ui.Chart.feature.byFeature({
 })
 .setChartType('ScatterChart')
 .setOptions({
-  title: 'NDVI vs NDBI — Multicollinearity Check',
+  title: 'NDVI vs NDBI in Phoenix',
   hAxis: {title: 'NDVI'},
   vAxis: {title: 'NDBI'},
   pointSize: 2,
@@ -161,7 +161,7 @@ var chartLSTNDVI = ui.Chart.feature.byFeature({
 })
 .setChartType('ScatterChart')
 .setOptions({
-  title: 'Tract-Level Mean LST vs NDVI — Phoenix Metro',
+  title: 'Tract-Level Mean LST vs NDVI in Phoenix',
   hAxis: {title: 'Mean NDVI'},
   vAxis: {title: 'Mean LST (°C)'},
   pointSize: 3,
@@ -178,7 +178,7 @@ var chartLSTNDBI = ui.Chart.feature.byFeature({
 })
 .setChartType('ScatterChart')
 .setOptions({
-  title: 'Tract-Level Mean LST vs NDBI — Phoenix Metro',
+  title: 'Tract-Level Mean LST vs NDBI in Phoenix',
   hAxis: {title: 'Mean NDBI'},
   vAxis: {title: 'Mean LST (°C)'},
   pointSize: 3,
@@ -190,10 +190,7 @@ print(chartLSTNDBI);
 
 
 
-
-
-// ── NLCD PROCESSING ───────────────────────────────────────────────────────────
-// NLCD is categorical — filter to your study year (2021 is the most recent available)
+// NLCD PROCESSING
 var nlcdImage = nlcd.filter(ee.Filter.eq('system:index', '2021')).first()
   .select('landcover')
   .clip(phoenix);
@@ -277,7 +274,7 @@ var chartDeveloped = ui.Chart.feature.byFeature({
 })
 .setChartType('ScatterChart')
 .setOptions({
-  title: 'Tract-Level LST vs % Developed Cover — Phoenix Metro',
+  title: 'Tract-Level LST vs Percent Developed Cover in Phoenix ',
   hAxis: {title: '% Developed (fraction)'},
   vAxis: {title: 'Mean LST (°C)'},
   pointSize: 3,
@@ -294,7 +291,7 @@ var chartVeg = ui.Chart.feature.byFeature({
 })
 .setChartType('ScatterChart')
 .setOptions({
-  title: 'Tract-Level LST vs % Vegetation Cover — Phoenix Metro',
+  title: 'Tract-Level LST vs Percent Vegetation Cover in Phoenix',
   hAxis: {title: '% Vegetation (fraction)'},
   vAxis: {title: 'Mean LST (°C)'},
   pointSize: 3,
@@ -304,9 +301,12 @@ var chartVeg = ui.Chart.feature.byFeature({
 });
 print(chartVeg);
 
-Export.table.toDrive({
-  collection: tractFinal,
-  description: 'Phoenix_TractStats_Summer_2024',
-  folder: 'GEE_UHI',
-  fileFormat: 'CSV'
-});
+// Export.table.toDrive({
+//   collection: tractFinal,
+//   description: 'Phoenix_TractStats_Summer_2024',
+//   folder: 'GEE_UHI',
+//   fileFormat: 'CSV',
+//   selectors: ['GEOID', 'LST_C_mean', 'LST_C_max', 'LST_C_stdDev',
+//               'NDVI_mean', 'NDBI_mean', 'pct_developed', 'pct_developed_high',
+//               'pct_vegetation', 'pct_shrub']
+// });
