@@ -3,11 +3,12 @@ var census_tract = ee.FeatureCollection("TIGER/2020/TRACT"),
     landsat8 = ee.ImageCollection("LANDSAT/LC08/C02/T1_L2"),
     landsat9 = ee.ImageCollection("LANDSAT/LC09/C02/T1_L2"),
     phoenix_boundary = ee.FeatureCollection("projects/computing-in-the-community/assets/phoenix_boundary"),
-    nlcd = ee.ImageCollection("USGS/NLCD_RELEASES/2021_REL/NLCD");
+    nlcd = ee.ImageCollection("USGS/NLCD_RELEASES/2021_REL/NLCD"),
+    atlanta_boundary = ee.FeatureCollection("projects/computing-in-the-community/assets/Metro_Atlanta_Boundary");
 /***** End of imports. If edited, may not auto-convert in the playground. *****/
 
 var phoenix = census_tract
-.filterBounds(phoenix_boundary)
+.filterBounds(atlanta_boundary)
 
 Map.centerObject(phoenix,10);
 Map.addLayer(phoenix)
@@ -310,3 +311,12 @@ print(chartVeg);
 //               'NDVI_mean', 'NDBI_mean', 'pct_developed', 'pct_developed_high',
 //               'pct_vegetation', 'pct_shrub']
 // });
+
+Export.image.toDrive({
+  image: lstMean,
+  description: 'atl_lst',
+  folder:'VizFinalProj',
+  region:atlanta_boundary,
+  scale:30,
+  crs:'EPSG:2240'
+});
