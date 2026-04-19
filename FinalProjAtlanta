@@ -138,70 +138,56 @@ print(chartCollinearity);
 // ── NLCD PROCESSING ───────────────────────────────────────────────────────────
 var nlcdImage = nlcd.select('b1').clip(tracts);
 
-var developed = nlcdImage.remap(
-  [21, 22, 23, 24], [1, 1, 1, 1], 0
-).rename('pct_developed');
-
-var highDeveloped = nlcdImage.remap(
-  [23, 24], [1, 1], 0
-).rename('pct_developed_high');
-
-var vegetation = nlcdImage.remap(
-  [41, 42, 43, 52, 71], [1, 1, 1, 1, 1], 0
-).rename('pct_vegetation');
-
-var shrub = nlcdImage.remap(
-  [52], [1], 0
-).rename('pct_shrub');
-
-var nlcdStack = developed
-  .addBands(highDeveloped)
-  .addBands(vegetation)
-  .addBands(shrub);
+var developed    = nlcdImage.remap([21,22,23,24],       [1,1,1,1], 0).rename('pct_developed');
+var highDeveloped= nlcdImage.remap([23,24],             [1,1],     0).rename('pct_developed_high');
+var vegetation   = nlcdImage.remap([41,42,43,52,71],    [1,1,1,1,1],0).rename('pct_vegetation');
+var shrub        = nlcdImage.remap([52],                [1],       0).rename('pct_shrub');
 
 // ── IMPERVIOUS SURFACE PROCESSING ─────────────────────────────────────────────
-var impervious = imp_surf.remap([0, 1, 2], [0, 1, 1])
-                         .rename('pct_impervious')
-                         .clip(tracts);
+var impervious = imp_surf.remap([0,1,2],[0,1,1]).rename('pct_impervious').clip(tracts);
 
-// ── ZONAL STATISTICS ──────────────────────────────────────────────────────────
-var stack = lstMean.addBands(ndviMean).addBands(ndbiMean)
-  .rename(['LST_C', 'NDVI', 'NDBI']);
+// ── FULL STACK FOR SINGLE reduceRegions CALL ──────────────────────────────────
+// All bands that need mean: LST, NDVI, NDBI, plus all binary fraction layers
+var fullStack = lstMean
+  .addBands(ndviMean)
+  .addBands(ndbiMean)
+  .addBands(developed)
+  .addBands(highDeveloped)
+  .addBands(vegetation)
+  .addBands(shrub)
+  .addBands(impervious);
 
-var reducer = ee.Reducer.mean()
-  .combine(ee.Reducer.max(), null, true)
-  .combine(ee.Reducer.stdDev(), null, true);
-
-var tractStats = stack.reduceRegions({
-  collection: tracts,
-  reducer: reducer,
-  scale: 30,
-  crs: 'EPSG:32616'
-});
-
-var tractNLCD = nlcdStack.reduceRegions({
+var tractMeans = fullStack.reduceRegions({
   collection: tracts,
   reducer: ee.Reducer.mean(),
   scale: 30,
   crs: 'EPSG:32616'
 });
 
-// Impervious surface zonal stats run separately since it's a distinct dataset
-var tractImp = impervious.reduceRegions({
+// LST max in a separate pass, then copy onto tractMeans via a single join
+var tractLSTMax = lstMean.reduceRegions({
   collection: tracts,
-  reducer: ee.Reducer.mean(),
+  reducer: ee.Reducer.max(),
   scale: 30,
   crs: 'EPSG:32616'
 });
 
-tractStats = tractStats.filter(ee.Filter.notNull(['LST_C_mean']));
+var tractFinal = ee.FeatureCollection(
+  ee.Join.saveFirst('lstmax').apply({
+    primary: tractMeans,
+    secondary: tractLSTMax,
+    condition: ee.Filter.equals({leftField: 'GEOID', rightField: 'GEOID'})
+  }).map(function(f) {
+    return f.set('LST_C_max', ee.Feature(f.get('lstmax')).get('max'));
+  })
+).filter(ee.Filter.notNull(['LST_C_mean']));
 
-print('Tract count with valid data:', tractStats.size());
-print('Sample tract:', tractStats.first());
+print('Final tract count:', tractFinal.size());
+print('Sample tract:', tractFinal.first());
 
 // ── TRACT-LEVEL CHARTS ────────────────────────────────────────────────────────
 var chartLSTNDVI = ui.Chart.feature.byFeature({
-  features: tractStats,
+  features: tractFinal,
   xProperty: 'NDVI_mean',
   yProperties: ['LST_C_mean']
 })
@@ -210,15 +196,14 @@ var chartLSTNDVI = ui.Chart.feature.byFeature({
   title: 'Tract-Level Mean LST vs NDVI in ' + study_area + ' (Summer 2024)',
   hAxis: {title: 'Mean NDVI'},
   vAxis: {title: 'Mean LST (°C)'},
-  pointSize: 3,
-  dataOpacity: 0.5,
+  pointSize: 3, dataOpacity: 0.5,
   trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
   colors: ['#e74c3c']
 });
 print(chartLSTNDVI);
 
 var chartLSTNDBI = ui.Chart.feature.byFeature({
-  features: tractStats,
+  features: tractFinal,
   xProperty: 'NDBI_mean',
   yProperties: ['LST_C_mean']
 })
@@ -227,47 +212,15 @@ var chartLSTNDBI = ui.Chart.feature.byFeature({
   title: 'Tract-Level Mean LST vs NDBI in ' + study_area + ' (Summer 2024)',
   hAxis: {title: 'Mean NDBI'},
   vAxis: {title: 'Mean LST (°C)'},
-  pointSize: 3,
-  dataOpacity: 0.5,
+  pointSize: 3, dataOpacity: 0.5,
   trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
   colors: ['#e67e22']
 });
 print(chartLSTNDBI);
 
-// ── JOIN ──────────────────────────────────────────────────────────────────────
-// Join NLCD stats onto tractStats
-var joined = ee.Join.saveFirst('nlcd').apply({
-  primary: tractStats,
-  secondary: tractNLCD,
-  condition: ee.Filter.equals({leftField: 'GEOID', rightField: 'GEOID'})
-});
-
-var tractWithNLCD = ee.FeatureCollection(joined.map(function(f) {
-  var nlcdProps = ee.Feature(f.get('nlcd'));
-  return f.copyProperties(nlcdProps, ['pct_developed', 'pct_developed_high', 'pct_vegetation', 'pct_shrub']);
-}));
-
-// Join impervious stats onto result
-var joined2 = ee.Join.saveFirst('imp').apply({
-  primary: tractWithNLCD,
-  secondary: tractImp,
-  condition: ee.Filter.equals({leftField: 'GEOID', rightField: 'GEOID'})
-});
-
-var tractFinal = ee.FeatureCollection(joined2.map(function(f) {
-  var impProps = ee.Feature(f.get('imp'));
-  return f.copyProperties(impProps, ['pct_impervious']);
-}));
-
-tractFinal = tractFinal.filter(ee.Filter.notNull(['LST_C_mean']));
-
-print('Final tract count:', tractFinal.size());
-print('Sample tract:', tractFinal.first());
-
-// ── NLCD CHARTS ───────────────────────────────────────────────────────────────
 var chartDeveloped = ui.Chart.feature.byFeature({
   features: tractFinal,
-  xProperty: 'pct_developed',
+  xProperty: 'pct_developed_mean',
   yProperties: ['LST_C_mean']
 })
 .setChartType('ScatterChart')
@@ -275,8 +228,7 @@ var chartDeveloped = ui.Chart.feature.byFeature({
   title: 'Tract-Level LST vs Percent Developed Cover in ' + study_area + ' (Summer 2024)',
   hAxis: {title: '% Developed (fraction)'},
   vAxis: {title: 'Mean LST (°C)'},
-  pointSize: 3,
-  dataOpacity: 0.5,
+  pointSize: 3, dataOpacity: 0.5,
   trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
   colors: ['#8e44ad']
 });
@@ -284,7 +236,7 @@ print(chartDeveloped);
 
 var chartVeg = ui.Chart.feature.byFeature({
   features: tractFinal,
-  xProperty: 'pct_vegetation',
+  xProperty: 'pct_vegetation_mean',
   yProperties: ['LST_C_mean']
 })
 .setChartType('ScatterChart')
@@ -292,17 +244,15 @@ var chartVeg = ui.Chart.feature.byFeature({
   title: 'Tract-Level LST vs Percent Vegetation Cover in ' + study_area + ' (Summer 2024)',
   hAxis: {title: '% Vegetation (fraction)'},
   vAxis: {title: 'Mean LST (°C)'},
-  pointSize: 3,
-  dataOpacity: 0.5,
+  pointSize: 3, dataOpacity: 0.5,
   trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
   colors: ['#27ae60']
 });
 print(chartVeg);
 
-// ── IMPERVIOUS SURFACE CHART ───────────────────────────────────────────────────
 var chartImp = ui.Chart.feature.byFeature({
   features: tractFinal,
-  xProperty: 'pct_impervious',
+  xProperty: 'pct_impervious_mean',
   yProperties: ['LST_C_mean']
 })
 .setChartType('ScatterChart')
@@ -310,8 +260,7 @@ var chartImp = ui.Chart.feature.byFeature({
   title: 'Tract-Level LST vs Percent Impervious Surface in ' + study_area + ' (Summer 2024)',
   hAxis: {title: '% Impervious (fraction)'},
   vAxis: {title: 'Mean LST (°C)'},
-  pointSize: 3,
-  dataOpacity: 0.5,
+  pointSize: 3, dataOpacity: 0.5,
   trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
   colors: ['#c0392b']
 });
@@ -325,16 +274,17 @@ print(tractFinal)
 //   description: 'Atlanta_TractStats_Summer_2024',
 //   folder: 'GEE_UHI',
 //   fileFormat: 'CSV',
-//   selectors: ['GEOID', 'LST_C_mean', 'LST_C_max', 'LST_C_stdDev',
-//               'NDVI_mean', 'NDBI_mean', 'pct_developed', 'pct_developed_high',
-//               'pct_vegetation', 'pct_shrub', 'pct_impervious']
+//   selectors: ['GEOID', 'LST_C_mean', 'LST_C_max',
+//               'NDVI_mean', 'NDBI_mean', 'pct_developed_mean',
+//               'pct_developed_high_mean', 'pct_vegetation_mean',
+//               'pct_shrub_mean', 'pct_impervious_mean']
 // });
 
 // Export.image.toDrive({
 //   image: lstMean,
 //   description: 'atl_lst',
-//   folder:'VizFinalProj',
-//   region:atlanta_boundary,
-//   scale:30,
-//   crs:'EPSG:2240'
+//   folder: 'VizFinalProj',
+//   region: atlanta_boundary,
+//   scale: 30,
+//   crs: 'EPSG:2240'
 // });
