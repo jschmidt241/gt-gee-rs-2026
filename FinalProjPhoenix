@@ -1,17 +1,18 @@
 /**** Start of imports. If edited, may not auto-convert in the playground. ****/
-var image = ee.Image("projects/computing-in-the-community/assets/20240610_stack"),
-    image2 = ee.Image("projects/computing-in-the-community/assets/20240618_stack"),
-    image3 = ee.Image("projects/computing-in-the-community/assets/20240626_stack"),
-    image4 = ee.Image("projects/computing-in-the-community/assets/20240712_stack"),
-    image5 = ee.Image("projects/computing-in-the-community/assets/20240813_stack"),
-    image6 = ee.Image("projects/computing-in-the-community/assets/20240821_stack"),
-    image7 = ee.Image("projects/computing-in-the-community/assets/20240829_stack"),
-    atlanta_boundary = ee.FeatureCollection("projects/computing-in-the-community/assets/atl_boundary"),
-    census_tract = ee.FeatureCollection("TIGER/2020/TRACT"),
+var census_tract = ee.FeatureCollection("TIGER/2020/TRACT"),
     nlcd = ee.Image("projects/computing-in-the-community/assets/NLCD_LndCov_2024_CU_C1V1"),
-    imp_surf = ee.Image("projects/computing-in-the-community/assets/Annual_NLCD_ImpDsc_2024_CU_C1V1");
+    imp_surf = ee.Image("projects/computing-in-the-community/assets/Annual_NLCD_ImpDsc_2024_CU_C1V1"),
+    phoenix_boundary = ee.FeatureCollection("projects/computing-in-the-community/assets/phoenix_boundary"),
+    image = ee.Image("projects/computing-in-the-community/assets/phx_20240608_stack"),
+    image2 = ee.Image("projects/computing-in-the-community/assets/phx_20240616_stack"),
+    image3 = ee.Image("projects/computing-in-the-community/assets/phx_20240624_stack"),
+    image4 = ee.Image("projects/computing-in-the-community/assets/phx_20240702_stack"),
+    image5 = ee.Image("projects/computing-in-the-community/assets/phx_20240710_stack"),
+    image6 = ee.Image("projects/computing-in-the-community/assets/phx_20240726_stack"),
+    image7 = ee.Image("projects/computing-in-the-community/assets/phx_20240803_stack"),
+    image8 = ee.Image("projects/computing-in-the-community/assets/phx_20240819_stack");
 /***** End of imports. If edited, may not auto-convert in the playground. *****/
-var study_area = "Atlanta"
+var study_area = "Phoenix"
 
 var images = [
   image,
@@ -20,13 +21,14 @@ var images = [
   image4,
   image5,
   image6,
-  image7
+  image7,
+  image8
 ].map(function(img) {
   return img.rename(["SR_B4","SR_B5","SR_B6","ST_B10","QA_PIXEL"]);
 });
 
 var tracts = census_tract
-.filterBounds(atlanta_boundary)
+.filterBounds(phoenix_boundary)
 
 Map.centerObject(tracts,10);
 Map.addLayer(tracts)
@@ -41,42 +43,43 @@ function maskClouds(image) {
 }
 
 function applyScaleAndIndices(image) {
+  // get lst from band 10
   var lst = image.select('ST_B10')
                 .multiply(0.00341802).add(149.0).subtract(273.15)
                 .rename('LST_C');
 
+  // multiply by 0.0000275, add -0.2
   var sr = image.select(['SR_B4','SR_B5','SR_B6'])
-                .multiply(0.0000275).add(-0.2)
-                .max(0).min(1);
-
+                .multiply(0.0000275).add(-0.2);
+              
+  // calculate ndvi
   var ndvi = sr.normalizedDifference(['SR_B5', 'SR_B4']).rename('NDVI');
+
+  // calculate ndbi
   var ndbi = sr.normalizedDifference(['SR_B6', 'SR_B5']).rename('NDBI');
 
   return image.addBands([lst, ndvi, ndbi]);
 }
 
-// ── COLLECTION ────────────────────────────────────────────────────────────────
 var col = ee.ImageCollection(images)
-  .filterBounds(tracts)
-  .map(maskClouds)
-  .map(applyScaleAndIndices);
+.map(maskClouds)
+.map(applyScaleAndIndices);
 
 print(col)
 
-// ── MEAN COMPOSITES ───────────────────────────────────────────────────────────
+// MEAN COMPOSITES
 var lstMean  = col.select('LST_C').mean().clip(tracts);
 var ndviMean = col.select('NDVI').mean().clip(tracts);
 var ndbiMean = col.select('NDBI').mean().clip(tracts);
 
-// ── VISUALIZE ─────────────────────────────────────────────────────────────────
+// VISUALIZE
 Map.addLayer(lstMean,  {min: 25, max: 55, palette: ['blue','yellow','orange','red']}, 'LST (°C)');
 Map.addLayer(ndviMean, {min: -0.1, max: 0.5, palette: ['white','green']}, 'NDVI');
 Map.addLayer(ndbiMean, {min: -0.3, max: 0.3, palette: ['white','brown']}, 'NDBI');
 
-// ── PIXEL-LEVEL SCATTER PLOTS ─────────────────────────────────────────────────
-var stackPixel = lstMean.addBands(ndviMean).addBands(ndbiMean);
+var stack = lstMean.addBands(ndviMean).addBands(ndbiMean);
 
-var samples = stackPixel.sample({
+var samples = stack.sample({
   region: tracts,
   scale: 100,
   numPixels: 2000,
@@ -84,6 +87,7 @@ var samples = stackPixel.sample({
   geometries: false
 });
 
+// LST vs NDVI
 var chartNDVI = ui.Chart.feature.byFeature({
   features: samples,
   xProperty: 'NDVI',
@@ -101,6 +105,7 @@ var chartNDVI = ui.Chart.feature.byFeature({
 });
 print(chartNDVI);
 
+// LST vs NDBI
 var chartNDBI = ui.Chart.feature.byFeature({
   features: samples,
   xProperty: 'NDBI',
@@ -118,6 +123,7 @@ var chartNDBI = ui.Chart.feature.byFeature({
 });
 print(chartNDBI);
 
+// NDVI vs NDBI
 var chartCollinearity = ui.Chart.feature.byFeature({
   features: samples,
   xProperty: 'NDVI',
@@ -135,59 +141,31 @@ var chartCollinearity = ui.Chart.feature.byFeature({
 });
 print(chartCollinearity);
 
-// ── NLCD PROCESSING ───────────────────────────────────────────────────────────
-var nlcdImage = nlcd.select('b1').clip(tracts);
 
-var developed    = nlcdImage.remap([21,22,23,24],       [1,1,1,1], 0).rename('pct_developed');
-var highDeveloped= nlcdImage.remap([23,24],             [1,1],     0).rename('pct_developed_high');
-var vegetation   = nlcdImage.remap([41,42,43,52,71],    [1,1,1,1,1],0).rename('pct_vegetation');
-var shrub        = nlcdImage.remap([52],                [1],       0).rename('pct_shrub');
+// ZONAL STATISTICS 
+var stack = lstMean.addBands(ndviMean).addBands(ndbiMean)
+  .rename(['LST_C', 'NDVI', 'NDBI']);
 
-// ── IMPERVIOUS SURFACE PROCESSING ─────────────────────────────────────────────
-var impervious = imp_surf.remap([0,1,2],[0,1,1]).rename('pct_impervious').clip(tracts);
+var reducer = ee.Reducer.mean()
+  .combine(ee.Reducer.max(), null, true)
+  .combine(ee.Reducer.stdDev(), null, true);
 
-// ── FULL STACK FOR SINGLE reduceRegions CALL ──────────────────────────────────
-// All bands that need mean: LST, NDVI, NDBI, plus all binary fraction layers
-var fullStack = lstMean
-  .addBands(ndviMean)
-  .addBands(ndbiMean)
-  .addBands(developed)
-  .addBands(highDeveloped)
-  .addBands(vegetation)
-  .addBands(shrub)
-  .addBands(impervious);
-
-var tractMeans = fullStack.reduceRegions({
+var tractStats = stack.reduceRegions({
   collection: tracts,
-  reducer: ee.Reducer.mean(),
+  reducer: reducer,
   scale: 30,
-  crs: 'EPSG:32616'
+  crs: 'EPSG:32612'
 });
 
-// LST max in a separate pass, then copy onto tractMeans via a single join
-var tractLSTMax = lstMean.reduceRegions({
-  collection: tracts,
-  reducer: ee.Reducer.max(),
-  scale: 30,
-  crs: 'EPSG:32616'
-});
+// Drop tracts with null results (e.g. tracts with no valid pixels)
+tractStats = tractStats.filter(ee.Filter.notNull(['LST_C_mean']));
 
-var tractFinal = ee.FeatureCollection(
-  ee.Join.saveFirst('lstmax').apply({
-    primary: tractMeans,
-    secondary: tractLSTMax,
-    condition: ee.Filter.equals({leftField: 'GEOID', rightField: 'GEOID'})
-  }).map(function(f) {
-    return f.set('LST_C_max', ee.Feature(f.get('lstmax')).get('max'));
-  })
-).filter(ee.Filter.notNull(['LST_C_mean']));
+print('Tract count with valid data:', tractStats.size());
+print('Sample tract:', tractStats.first());
 
-print('Final tract count:', tractFinal.size());
-print('Sample tract:', tractFinal.first());
-
-// ── TRACT-LEVEL CHARTS ────────────────────────────────────────────────────────
+// CHARTS 
 var chartLSTNDVI = ui.Chart.feature.byFeature({
-  features: tractFinal,
+  features: tractStats,
   xProperty: 'NDVI_mean',
   yProperties: ['LST_C_mean']
 })
@@ -196,14 +174,15 @@ var chartLSTNDVI = ui.Chart.feature.byFeature({
   title: 'Tract-Level Mean LST vs NDVI in ' + study_area + ' (Summer 2024)',
   hAxis: {title: 'Mean NDVI'},
   vAxis: {title: 'Mean LST (°C)'},
-  pointSize: 3, dataOpacity: 0.5,
+  pointSize: 3,
+  dataOpacity: 0.5,
   trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
   colors: ['#e74c3c']
 });
 print(chartLSTNDVI);
 
 var chartLSTNDBI = ui.Chart.feature.byFeature({
-  features: tractFinal,
+  features: tractStats,
   xProperty: 'NDBI_mean',
   yProperties: ['LST_C_mean']
 })
@@ -212,15 +191,90 @@ var chartLSTNDBI = ui.Chart.feature.byFeature({
   title: 'Tract-Level Mean LST vs NDBI in ' + study_area + ' (Summer 2024)',
   hAxis: {title: 'Mean NDBI'},
   vAxis: {title: 'Mean LST (°C)'},
-  pointSize: 3, dataOpacity: 0.5,
+  pointSize: 3,
+  dataOpacity: 0.5,
   trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
   colors: ['#e67e22']
 });
 print(chartLSTNDBI);
 
+// NLCD PROCESSING
+var nlcdImage = nlcd.select('b1').clip(tracts);
+
+// Key NLCD classes relevant to UHI:
+// 21=Developed Open, 22=Developed Low, 23=Developed Med, 24=Developed High
+// 41=Deciduous Forest, 42=Evergreen Forest, 43=Mixed Forest
+// 52=Shrub/Scrub (dominant in Phoenix desert)
+// 71=Grassland, 81=Pasture, 82=Crops
+// 11=Open Water
+
+// Create binary masks for class groups
+var developed = nlcdImage.remap(
+  [21, 22, 23, 24], [1, 1, 1, 1], 0
+).rename('pct_developed');
+
+var highDeveloped = nlcdImage.remap(
+  [23, 24], [1, 1], 0
+).rename('pct_developed_high');
+
+var vegetation = nlcdImage.remap(
+  [41, 42, 43, 52, 71], [1, 1, 1, 1, 1], 0
+).rename('pct_vegetation');
+
+var shrub = nlcdImage.remap(
+  [52], [1], 0
+).rename('pct_shrub');
+
+var nlcdStack = developed
+  .addBands(highDeveloped)
+  .addBands(vegetation)
+  .addBands(shrub);
+
+// ZONAL STATISTICS
+var stack = lstMean.addBands(ndviMean).addBands(ndbiMean)
+  .rename(['LST_C', 'NDVI', 'NDBI']);
+
+var reducer = ee.Reducer.mean()
+  .combine(ee.Reducer.max(), null, true)
+  .combine(ee.Reducer.stdDev(), null, true);
+
+// Run continuous bands and NLCD separately (different reducers), then join
+var tractStats = stack.reduceRegions({
+  collection: tracts,
+  reducer: reducer,
+  scale: 30,
+  crs: 'EPSG:32612'
+});
+
+var tractNLCD = nlcdStack.reduceRegions({
+  collection: tracts,
+  reducer: ee.Reducer.mean(),  // mean of binary = fraction [0–1]
+  scale: 30,
+  crs: 'EPSG:32612'
+});
+
+// Join on system:index (tract GEOID)
+var joined = ee.Join.saveFirst('nlcd').apply({
+  primary: tractStats,
+  secondary: tractNLCD,
+  condition: ee.Filter.equals({leftField: 'GEOID', rightField: 'GEOID'})
+});
+
+// Flatten joined properties back onto each feature
+var tractFinal = ee.FeatureCollection(joined.map(function(f) {
+  var nlcdProps = ee.Feature(f.get('nlcd'));
+  return f.copyProperties(nlcdProps, ['pct_developed', 'pct_developed_high', 'pct_vegetation', 'pct_shrub']);
+}));
+
+tractFinal = tractFinal.filter(ee.Filter.notNull(['LST_C_mean']));
+
+print('Final tract count:', tractFinal.size());
+print('Sample tract:', tractFinal.first());
+
+// ── NLCD CHARTS ───────────────────────────────────────────────────────────────
 var chartDeveloped = ui.Chart.feature.byFeature({
   features: tractFinal,
-  xProperty: 'pct_developed_mean',
+  xProperty: 'pct_developed',
   yProperties: ['LST_C_mean']
 })
 .setChartType('ScatterChart')
@@ -228,7 +282,8 @@ var chartDeveloped = ui.Chart.feature.byFeature({
   title: 'Tract-Level LST vs Percent Developed Cover in ' + study_area + ' (Summer 2024)',
   hAxis: {title: '% Developed (fraction)'},
   vAxis: {title: 'Mean LST (°C)'},
-  pointSize: 3, dataOpacity: 0.5,
+  pointSize: 3,
+  dataOpacity: 0.5,
   trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
   colors: ['#8e44ad']
 });
@@ -236,7 +291,7 @@ print(chartDeveloped);
 
 var chartVeg = ui.Chart.feature.byFeature({
   features: tractFinal,
-  xProperty: 'pct_vegetation_mean',
+  xProperty: 'pct_vegetation',
   yProperties: ['LST_C_mean']
 })
 .setChartType('ScatterChart')
@@ -244,47 +299,59 @@ var chartVeg = ui.Chart.feature.byFeature({
   title: 'Tract-Level LST vs Percent Vegetation Cover in ' + study_area + ' (Summer 2024)',
   hAxis: {title: '% Vegetation (fraction)'},
   vAxis: {title: 'Mean LST (°C)'},
-  pointSize: 3, dataOpacity: 0.5,
+  pointSize: 3,
+  dataOpacity: 0.5,
   trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
   colors: ['#27ae60']
 });
 print(chartVeg);
 
-var chartImp = ui.Chart.feature.byFeature({
-  features: tractFinal,
-  xProperty: 'pct_impervious_mean',
-  yProperties: ['LST_C_mean']
-})
-.setChartType('ScatterChart')
-.setOptions({
-  title: 'Tract-Level LST vs Percent Impervious Surface in ' + study_area + ' (Summer 2024)',
-  hAxis: {title: '% Impervious (fraction)'},
-  vAxis: {title: 'Mean LST (°C)'},
-  pointSize: 3, dataOpacity: 0.5,
-  trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
-  colors: ['#c0392b']
+// impervious surfaces
+var imp_surf_image = imp_surf.select('b1').clip(tracts);
+var imp_surface_pct = imp_surf_image.remap(
+  [1, 2], [1, 1], 0
+  ).rename('pct_impervious');
+  
+Map.addLayer(imp_surface_pct);
+
+var tract_imp = imp_surface_pct.reduceRegions({
+  collection: tracts,
+  reducer: ee.Reducer.mean().setOutputs(['pct_impervious']),
+  scale: 30,
+  crs: 'EPSG:32612'
 });
-print(chartImp);
 
-print(tractFinal)
+print(tract_imp)
 
-// ── EXPORTS ───────────────────────────────────────────────────────────────────
+// Join on system:index (tract GEOID)
+var joined2 = ee.Join.saveFirst('imp_surf').apply({
+  primary: tractFinal,
+  secondary: tract_imp,
+  condition: ee.Filter.equals({leftField: 'GEOID', rightField: 'GEOID'})
+});
+
+var tractFinal2 = ee.FeatureCollection(joined2.map(function(g) {
+  var impProps = ee.Feature(g.get('imp_surf'));
+  return g.copyProperties(impProps, ['pct_impervious']);
+}));
+
+print(tractFinal2)
+
 // Export.table.toDrive({
-//   collection: tractFinal,
+//   collection: tractFinal2,
 //   description: 'Atlanta_TractStats_Summer_2024',
 //   folder: 'GEE_UHI',
 //   fileFormat: 'CSV',
-//   selectors: ['GEOID', 'LST_C_mean', 'LST_C_max',
-//               'NDVI_mean', 'NDBI_mean', 'pct_developed_mean',
-//               'pct_developed_high_mean', 'pct_vegetation_mean',
-//               'pct_shrub_mean', 'pct_impervious_mean']
+//   selectors: ['GEOID', 'LST_C_mean', 'LST_C_max', 'LST_C_stdDev',
+//               'NDVI_mean', 'NDBI_mean', 'pct_developed', 'pct_developed_high',
+//               'pct_vegetation', 'pct_shrub','pct_impervious']
 // });
 
 // Export.image.toDrive({
 //   image: lstMean,
 //   description: 'atl_lst',
-//   folder: 'VizFinalProj',
-//   region: atlanta_boundary,
-//   scale: 30,
-//   crs: 'EPSG:2240'
+//   folder:'VizFinalProj',
+//   region:atlanta_boundary,
+//   scale:30,
+//   crs:'EPSG:32616'
 // });
