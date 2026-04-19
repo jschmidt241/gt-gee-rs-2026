@@ -3,7 +3,6 @@ var census_tract = ee.FeatureCollection("TIGER/2020/TRACT"),
     landsat8 = ee.ImageCollection("LANDSAT/LC08/C02/T1_L2"),
     landsat9 = ee.ImageCollection("LANDSAT/LC09/C02/T1_L2"),
     phoenix_boundary = ee.FeatureCollection("projects/computing-in-the-community/assets/phoenix_boundary"),
-    nlcd = ee.ImageCollection("USGS/NLCD_RELEASES/2021_REL/NLCD"),
     image = ee.Image("projects/computing-in-the-community/assets/20240829_stack"),
     image2 = ee.Image("projects/computing-in-the-community/assets/20240821_stack"),
     image3 = ee.Image("projects/computing-in-the-community/assets/20240813_stack"),
@@ -11,7 +10,8 @@ var census_tract = ee.FeatureCollection("TIGER/2020/TRACT"),
     image5 = ee.Image("projects/computing-in-the-community/assets/20240626_stack"),
     image6 = ee.Image("projects/computing-in-the-community/assets/20240618_stack"),
     image7 = ee.Image("projects/computing-in-the-community/assets/20240610_stack"),
-    atlanta_boundary = ee.FeatureCollection("projects/computing-in-the-community/assets/atl_boundary");
+    atlanta_boundary = ee.FeatureCollection("projects/computing-in-the-community/assets/atl_boundary"),
+    nlcd = ee.Image("projects/computing-in-the-community/assets/NLCD_LndCov_2024_CU_C1V1");
 /***** End of imports. If edited, may not auto-convert in the playground. *****/
 var study_area = "Atlanta"
 
@@ -154,7 +154,7 @@ var tractStats = stack.reduceRegions({
   collection: tracts,
   reducer: reducer,
   scale: 30,
-  crs: 'EPSG:32612'
+  crs: 'EPSG:32616'
 });
 
 // Drop tracts with null results (e.g. tracts with no valid pixels)
@@ -199,9 +199,7 @@ var chartLSTNDBI = ui.Chart.feature.byFeature({
 print(chartLSTNDBI);
 
 // NLCD PROCESSING
-var nlcdImage = nlcd.filter(ee.Filter.eq('system:index', '2021')).first()
-  .select('landcover')
-  .clip(tracts);
+var nlcdImage = nlcd.select('b1').clip(tracts);
 
 // Key NLCD classes relevant to UHI:
 // 21=Developed Open, 22=Developed Low, 23=Developed Med, 24=Developed High
