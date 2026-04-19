@@ -1,0 +1,296 @@
+/**** Start of imports. If edited, may not auto-convert in the playground. ****/
+var image = ee.Image("projects/computing-in-the-community/assets/20240610_stack"),
+    image2 = ee.Image("projects/computing-in-the-community/assets/20240618_stack"),
+    image3 = ee.Image("projects/computing-in-the-community/assets/20240626_stack"),
+    image4 = ee.Image("projects/computing-in-the-community/assets/20240712_stack"),
+    image5 = ee.Image("projects/computing-in-the-community/assets/20240813_stack"),
+    image6 = ee.Image("projects/computing-in-the-community/assets/20240821_stack"),
+    image7 = ee.Image("projects/computing-in-the-community/assets/20240829_stack"),
+    atlanta_boundary = ee.FeatureCollection("projects/computing-in-the-community/assets/atl_boundary");
+/***** End of imports. If edited, may not auto-convert in the playground. *****/
+var study_area = "Atlanta"
+
+var images = [
+  image,
+  image2,
+  image3,
+  image4,
+  image5,
+  image6,
+  image7
+].map(function(img) {
+  return img.rename(["SR_B4","SR_B5","SR_B6","ST_B10","QA_PIXEL"]);
+});
+
+var tracts = census_tract
+.filterBounds(atlanta_boundary)
+
+Map.centerObject(tracts,10);
+Map.addLayer(tracts)
+
+// ── PREPROCESSING ─────────────────────────────────────────────────────────────
+function maskClouds(image) {
+  var qa = image.select('QA_PIXEL');
+  var clear = qa.bitwiseAnd(1 << 3).eq(0)
+              .and(qa.bitwiseAnd(1 << 4).eq(0))
+              .and(qa.bitwiseAnd(1 << 1).eq(0));
+  return image.updateMask(clear);
+}
+
+function applyScaleAndIndices(image) {
+  var lst = image.select('ST_B10')
+                .multiply(0.00341802).add(149.0).subtract(273.15)
+                .rename('LST_C');
+
+  var sr = image.select(['SR_B4','SR_B5','SR_B6'])
+                .multiply(0.0000275).add(-0.2)
+                .max(0).min(1); // FIX: clamp reflectance to [0,1] to avoid negative values producing nonsensical indices
+
+  var ndvi = sr.normalizedDifference(['SR_B5', 'SR_B4']).rename('NDVI');
+  var ndbi = sr.normalizedDifference(['SR_B6', 'SR_B5']).rename('NDBI');
+
+  return image.addBands([lst, ndvi, ndbi]);
+}
+
+// ── COLLECTION ────────────────────────────────────────────────────────────────
+var col = ee.ImageCollection(images)
+  .filterBounds(tracts) // FIX: added spatial filter to avoid processing full tile footprint
+  .map(maskClouds)
+  .map(applyScaleAndIndices);
+
+print(col)
+
+// ── MEAN COMPOSITES ───────────────────────────────────────────────────────────
+var lstMean  = col.select('LST_C').mean().clip(tracts);
+var ndviMean = col.select('NDVI').mean().clip(tracts);
+var ndbiMean = col.select('NDBI').mean().clip(tracts);
+
+// ── VISUALIZE ─────────────────────────────────────────────────────────────────
+Map.addLayer(lstMean,  {min: 25, max: 55, palette: ['blue','yellow','orange','red']}, 'LST (°C)');
+Map.addLayer(ndviMean, {min: -0.1, max: 0.5, palette: ['white','green']}, 'NDVI');
+Map.addLayer(ndbiMean, {min: -0.3, max: 0.3, palette: ['white','brown']}, 'NDBI');
+
+// FIX: removed duplicate `var stack` declaration that was here; keeping only the
+// definition in the zonal statistics section below
+
+// ── PIXEL-LEVEL SCATTER PLOTS ─────────────────────────────────────────────────
+var stackPixel = lstMean.addBands(ndviMean).addBands(ndbiMean); // FIX: renamed from `stack` to `stackPixel` to avoid duplicate declaration
+
+var samples = stackPixel.sample({
+  region: tracts,
+  scale: 100,
+  numPixels: 2000,
+  seed: 42,
+  geometries: false
+});
+
+var chartNDVI = ui.Chart.feature.byFeature({
+  features: samples,
+  xProperty: 'NDVI',
+  yProperties: ['LST_C']
+})
+.setChartType('ScatterChart')
+.setOptions({
+  title: 'LST vs NDVI in ' + study_area + ' (Summer 2024)',
+  hAxis: {title: 'NDVI', viewWindow: {min: -0.1, max: 0.6}},
+  vAxis: {title: 'LST (°C)', viewWindow: {min: 20, max: 60}},
+  pointSize: 2,
+  dataOpacity: 0.4,
+  trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
+  colors: ['#e74c3c']
+});
+print(chartNDVI);
+
+var chartNDBI = ui.Chart.feature.byFeature({
+  features: samples,
+  xProperty: 'NDBI',
+  yProperties: ['LST_C']
+})
+.setChartType('ScatterChart')
+.setOptions({
+  title: 'LST vs NDBI in ' + study_area + ' (Summer 2024)',
+  hAxis: {title: 'NDBI', viewWindow: {min: -0.4, max: 0.4}},
+  vAxis: {title: 'LST (°C)', viewWindow: {min: 20, max: 60}},
+  pointSize: 2,
+  dataOpacity: 0.4,
+  trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
+  colors: ['#e67e22']
+});
+print(chartNDBI);
+
+var chartCollinearity = ui.Chart.feature.byFeature({
+  features: samples,
+  xProperty: 'NDVI',
+  yProperties: ['NDBI']
+})
+.setChartType('ScatterChart')
+.setOptions({
+  title: 'NDVI vs NDBI in ' + study_area + ' (Summer 2024)',
+  hAxis: {title: 'NDVI'},
+  vAxis: {title: 'NDBI'},
+  pointSize: 2,
+  dataOpacity: 0.4,
+  trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
+  colors: ['#2ecc71']
+});
+print(chartCollinearity);
+
+// ── ZONAL STATISTICS ──────────────────────────────────────────────────────────
+var stack = lstMean.addBands(ndviMean).addBands(ndbiMean)
+  .rename(['LST_C', 'NDVI', 'NDBI']);
+
+var reducer = ee.Reducer.mean()
+  .combine(ee.Reducer.max(), null, true)
+  .combine(ee.Reducer.stdDev(), null, true);
+
+var tractStats = stack.reduceRegions({
+  collection: tracts,
+  reducer: reducer,
+  scale: 30,
+  crs: 'EPSG:32616' // FIX: was EPSG:32612 (UTM Zone 12N / Arizona); corrected to 32616 (UTM Zone 16N / Atlanta)
+});
+
+var tractNLCD = nlcdStack.reduceRegions({
+  collection: tracts,
+  reducer: ee.Reducer.mean(),
+  scale: 30,
+  crs: 'EPSG:32616' // FIX: same CRS correction as above
+});
+
+tractStats = tractStats.filter(ee.Filter.notNull(['LST_C_mean']));
+
+print('Tract count with valid data:', tractStats.size());
+print('Sample tract:', tractStats.first());
+
+// ── TRACT-LEVEL CHARTS ────────────────────────────────────────────────────────
+var chartLSTNDVI = ui.Chart.feature.byFeature({
+  features: tractStats,
+  xProperty: 'NDVI_mean',
+  yProperties: ['LST_C_mean']
+})
+.setChartType('ScatterChart')
+.setOptions({
+  title: 'Tract-Level Mean LST vs NDVI in ' + study_area + ' (Summer 2024)',
+  hAxis: {title: 'Mean NDVI'},
+  vAxis: {title: 'Mean LST (°C)'},
+  pointSize: 3,
+  dataOpacity: 0.5,
+  trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
+  colors: ['#e74c3c']
+});
+print(chartLSTNDVI);
+
+var chartLSTNDBI = ui.Chart.feature.byFeature({
+  features: tractStats,
+  xProperty: 'NDBI_mean',
+  yProperties: ['LST_C_mean']
+})
+.setChartType('ScatterChart')
+.setOptions({
+  title: 'Tract-Level Mean LST vs NDBI in ' + study_area + ' (Summer 2024)',
+  hAxis: {title: 'Mean NDBI'},
+  vAxis: {title: 'Mean LST (°C)'},
+  pointSize: 3,
+  dataOpacity: 0.5,
+  trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
+  colors: ['#e67e22']
+});
+print(chartLSTNDBI);
+
+// ── NLCD PROCESSING ───────────────────────────────────────────────────────────
+var nlcdImage = nlcd.filter(ee.Filter.eq('system:index', '2021')).first()
+  .select('landcover')
+  .clip(tracts);
+
+var developed = nlcdImage.remap(
+  [21, 22, 23, 24], [1, 1, 1, 1], 0
+).rename('pct_developed');
+
+var highDeveloped = nlcdImage.remap(
+  [23, 24], [1, 1], 0
+).rename('pct_developed_high');
+
+var vegetation = nlcdImage.remap(
+  [41, 42, 43, 52, 71], [1, 1, 1, 1, 1], 0
+).rename('pct_vegetation');
+
+var shrub = nlcdImage.remap(
+  [52], [1], 0
+).rename('pct_shrub');
+
+var nlcdStack = developed
+  .addBands(highDeveloped)
+  .addBands(vegetation)
+  .addBands(shrub);
+
+// ── JOIN ──────────────────────────────────────────────────────────────────────
+var joined = ee.Join.saveFirst('nlcd').apply({
+  primary: tractStats,
+  secondary: tractNLCD,
+  condition: ee.Filter.equals({leftField: 'GEOID', rightField: 'GEOID'})
+});
+
+var tractFinal = ee.FeatureCollection(joined.map(function(f) {
+  var nlcdProps = ee.Feature(f.get('nlcd'));
+  return f.copyProperties(nlcdProps, ['pct_developed', 'pct_developed_high', 'pct_vegetation', 'pct_shrub']);
+}));
+
+tractFinal = tractFinal.filter(ee.Filter.notNull(['LST_C_mean']));
+
+print('Final tract count:', tractFinal.size());
+print('Sample tract:', tractFinal.first());
+
+// ── NLCD CHARTS ───────────────────────────────────────────────────────────────
+var chartDeveloped = ui.Chart.feature.byFeature({
+  features: tractFinal,
+  xProperty: 'pct_developed',
+  yProperties: ['LST_C_mean']
+})
+.setChartType('ScatterChart')
+.setOptions({
+  title: 'Tract-Level LST vs Percent Developed Cover in ' + study_area + ' (Summer 2024)',
+  hAxis: {title: '% Developed (fraction)'},
+  vAxis: {title: 'Mean LST (°C)'},
+  pointSize: 3,
+  dataOpacity: 0.5,
+  trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
+  colors: ['#8e44ad']
+});
+print(chartDeveloped);
+
+var chartVeg = ui.Chart.feature.byFeature({
+  features: tractFinal,
+  xProperty: 'pct_vegetation',
+  yProperties: ['LST_C_mean']
+})
+.setChartType('ScatterChart')
+.setOptions({
+  title: 'Tract-Level LST vs Percent Vegetation Cover in ' + study_area + ' (Summer 2024)',
+  hAxis: {title: '% Vegetation (fraction)'},
+  vAxis: {title: 'Mean LST (°C)'},
+  pointSize: 3,
+  dataOpacity: 0.5,
+  trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
+  colors: ['#27ae60']
+});
+print(chartVeg);
+
+// ── EXPORTS ───────────────────────────────────────────────────────────────────
+// Export.table.toDrive({
+//   collection: tractFinal,
+//   description: 'Atlanta_TractStats_Summer_2024', // FIX: was 'Phoenix_TractStats_Summer_2024'
+//   folder: 'GEE_UHI',
+//   fileFormat: 'CSV',
+//   selectors: ['GEOID', 'LST_C_mean', 'LST_C_max', 'LST_C_stdDev',
+//               'NDVI_mean', 'NDBI_mean', 'pct_developed', 'pct_developed_high',
+//               'pct_vegetation', 'pct_shrub']
+// });
+
+// Export.image.toDrive({
+//   image: lstMean,
+//   description: 'atl_lst',
+//   folder:'VizFinalProj',
+//   region:atlanta_boundary,
+//   scale:30,
+//   crs:'EPSG:2240'
+// });
