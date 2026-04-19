@@ -337,15 +337,15 @@ var tractFinal2 = ee.FeatureCollection(joined2.map(function(g) {
 
 print(tractFinal2)
 
-// Export.table.toDrive({
-//   collection: tractFinal2,
-//   description: 'Atlanta_TractStats_Summer_2024',
-//   folder: 'GEE_UHI',
-//   fileFormat: 'CSV',
-//   selectors: ['GEOID', 'LST_C_mean', 'LST_C_max', 'LST_C_stdDev',
-//               'NDVI_mean', 'NDBI_mean', 'pct_developed', 'pct_developed_high',
-//               'pct_vegetation', 'pct_shrub','pct_impervious']
-// });
+Export.table.toDrive({
+  collection: tractFinal2,
+  description: 'Phoenix_TractStats_Summer_2024',
+  folder: 'GEE_UHI',
+  fileFormat: 'CSV',
+  selectors: ['GEOID', 'LST_C_mean', 'LST_C_max', 'LST_C_stdDev',
+              'NDVI_mean', 'NDBI_mean', 'pct_developed', 'pct_developed_high',
+              'pct_vegetation', 'pct_shrub','pct_impervious']
+});
 
 // Export.image.toDrive({
 //   image: lstMean,
