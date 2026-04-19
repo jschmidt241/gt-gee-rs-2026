@@ -6,7 +6,9 @@ var image = ee.Image("projects/computing-in-the-community/assets/20240610_stack"
     image5 = ee.Image("projects/computing-in-the-community/assets/20240813_stack"),
     image6 = ee.Image("projects/computing-in-the-community/assets/20240821_stack"),
     image7 = ee.Image("projects/computing-in-the-community/assets/20240829_stack"),
-    atlanta_boundary = ee.FeatureCollection("projects/computing-in-the-community/assets/atl_boundary");
+    atlanta_boundary = ee.FeatureCollection("projects/computing-in-the-community/assets/atl_boundary"),
+    census_tract = ee.FeatureCollection("TIGER/2020/TRACT"),
+    nlcd = ee.Image("projects/computing-in-the-community/assets/NLCD_LndCov_2024_CU_C1V1");
 /***** End of imports. If edited, may not auto-convert in the playground. *****/
 var study_area = "Atlanta"
 
@@ -198,9 +200,7 @@ var chartLSTNDBI = ui.Chart.feature.byFeature({
 print(chartLSTNDBI);
 
 // ── NLCD PROCESSING ───────────────────────────────────────────────────────────
-var nlcdImage = nlcd.filter(ee.Filter.eq('system:index', '2021')).first()
-  .select('landcover')
-  .clip(tracts);
+var nlcdImage = nlcd.select('b1').clip(tracts);
 
 var developed = nlcdImage.remap(
   [21, 22, 23, 24], [1, 1, 1, 1], 0
