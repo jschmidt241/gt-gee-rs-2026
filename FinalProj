@@ -339,7 +339,7 @@ var tractFinal2 = ee.FeatureCollection(joined2.map(function(g) {
 print(tractFinal2)
 
 Export.table.toDrive({
-  collection: tractFinal,
+  collection: tractFinal2,
   description: 'Atlanta_TractStats_Summer_2024',
   folder: 'GEE_UHI',
   fileFormat: 'CSV',
