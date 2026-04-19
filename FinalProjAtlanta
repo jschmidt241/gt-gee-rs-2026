@@ -8,7 +8,8 @@ var image = ee.Image("projects/computing-in-the-community/assets/20240610_stack"
     image7 = ee.Image("projects/computing-in-the-community/assets/20240829_stack"),
     atlanta_boundary = ee.FeatureCollection("projects/computing-in-the-community/assets/atl_boundary"),
     census_tract = ee.FeatureCollection("TIGER/2020/TRACT"),
-    nlcd = ee.Image("projects/computing-in-the-community/assets/NLCD_LndCov_2024_CU_C1V1");
+    nlcd = ee.Image("projects/computing-in-the-community/assets/NLCD_LndCov_2024_CU_C1V1"),
+    imp_surf = ee.Image("projects/computing-in-the-community/assets/Annual_NLCD_ImpDsc_2024_CU_C1V1");
 /***** End of imports. If edited, may not auto-convert in the playground. *****/
 var study_area = "Atlanta"
 
@@ -46,7 +47,7 @@ function applyScaleAndIndices(image) {
 
   var sr = image.select(['SR_B4','SR_B5','SR_B6'])
                 .multiply(0.0000275).add(-0.2)
-                .max(0).min(1); // FIX: clamp reflectance to [0,1] to avoid negative values producing nonsensical indices
+                .max(0).min(1);
 
   var ndvi = sr.normalizedDifference(['SR_B5', 'SR_B4']).rename('NDVI');
   var ndbi = sr.normalizedDifference(['SR_B6', 'SR_B5']).rename('NDBI');
@@ -56,7 +57,7 @@ function applyScaleAndIndices(image) {
 
 // ── COLLECTION ────────────────────────────────────────────────────────────────
 var col = ee.ImageCollection(images)
-  .filterBounds(tracts) // FIX: added spatial filter to avoid processing full tile footprint
+  .filterBounds(tracts)
   .map(maskClouds)
   .map(applyScaleAndIndices);
 
@@ -72,11 +73,8 @@ Map.addLayer(lstMean,  {min: 25, max: 55, palette: ['blue','yellow','orange','re
 Map.addLayer(ndviMean, {min: -0.1, max: 0.5, palette: ['white','green']}, 'NDVI');
 Map.addLayer(ndbiMean, {min: -0.3, max: 0.3, palette: ['white','brown']}, 'NDBI');
 
-// FIX: removed duplicate `var stack` declaration that was here; keeping only the
-// definition in the zonal statistics section below
-
 // ── PIXEL-LEVEL SCATTER PLOTS ─────────────────────────────────────────────────
-var stackPixel = lstMean.addBands(ndviMean).addBands(ndbiMean); // FIX: renamed from `stack` to `stackPixel` to avoid duplicate declaration
+var stackPixel = lstMean.addBands(ndviMean).addBands(ndbiMean);
 
 var samples = stackPixel.sample({
   region: tracts,
@@ -161,6 +159,11 @@ var nlcdStack = developed
   .addBands(vegetation)
   .addBands(shrub);
 
+// ── IMPERVIOUS SURFACE PROCESSING ─────────────────────────────────────────────
+var impervious = imp_surf.remap([0, 1, 2], [0, 1, 1])
+                         .rename('pct_impervious')
+                         .clip(tracts);
+
 // ── ZONAL STATISTICS ──────────────────────────────────────────────────────────
 var stack = lstMean.addBands(ndviMean).addBands(ndbiMean)
   .rename(['LST_C', 'NDVI', 'NDBI']);
@@ -173,14 +176,22 @@ var tractStats = stack.reduceRegions({
   collection: tracts,
   reducer: reducer,
   scale: 30,
-  crs: 'EPSG:32616' // FIX: was EPSG:32612 (UTM Zone 12N / Arizona); corrected to 32616 (UTM Zone 16N / Atlanta)
+  crs: 'EPSG:32616'
 });
 
 var tractNLCD = nlcdStack.reduceRegions({
   collection: tracts,
   reducer: ee.Reducer.mean(),
   scale: 30,
-  crs: 'EPSG:32616' // FIX: same CRS correction as above
+  crs: 'EPSG:32616'
+});
+
+// Impervious surface zonal stats run separately since it's a distinct dataset
+var tractImp = impervious.reduceRegions({
+  collection: tracts,
+  reducer: ee.Reducer.mean(),
+  scale: 30,
+  crs: 'EPSG:32616'
 });
 
 tractStats = tractStats.filter(ee.Filter.notNull(['LST_C_mean']));
@@ -224,15 +235,28 @@ var chartLSTNDBI = ui.Chart.feature.byFeature({
 print(chartLSTNDBI);
 
 // ── JOIN ──────────────────────────────────────────────────────────────────────
+// Join NLCD stats onto tractStats
 var joined = ee.Join.saveFirst('nlcd').apply({
   primary: tractStats,
   secondary: tractNLCD,
   condition: ee.Filter.equals({leftField: 'GEOID', rightField: 'GEOID'})
 });
 
-var tractFinal = ee.FeatureCollection(joined.map(function(f) {
+var tractWithNLCD = ee.FeatureCollection(joined.map(function(f) {
   var nlcdProps = ee.Feature(f.get('nlcd'));
   return f.copyProperties(nlcdProps, ['pct_developed', 'pct_developed_high', 'pct_vegetation', 'pct_shrub']);
+}));
+
+// Join impervious stats onto result
+var joined2 = ee.Join.saveFirst('imp').apply({
+  primary: tractWithNLCD,
+  secondary: tractImp,
+  condition: ee.Filter.equals({leftField: 'GEOID', rightField: 'GEOID'})
+});
+
+var tractFinal = ee.FeatureCollection(joined2.map(function(f) {
+  var impProps = ee.Feature(f.get('imp'));
+  return f.copyProperties(impProps, ['pct_impervious']);
 }));
 
 tractFinal = tractFinal.filter(ee.Filter.notNull(['LST_C_mean']));
@@ -275,15 +299,35 @@ var chartVeg = ui.Chart.feature.byFeature({
 });
 print(chartVeg);
 
+// ── IMPERVIOUS SURFACE CHART ───────────────────────────────────────────────────
+var chartImp = ui.Chart.feature.byFeature({
+  features: tractFinal,
+  xProperty: 'pct_impervious',
+  yProperties: ['LST_C_mean']
+})
+.setChartType('ScatterChart')
+.setOptions({
+  title: 'Tract-Level LST vs Percent Impervious Surface in ' + study_area + ' (Summer 2024)',
+  hAxis: {title: '% Impervious (fraction)'},
+  vAxis: {title: 'Mean LST (°C)'},
+  pointSize: 3,
+  dataOpacity: 0.5,
+  trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
+  colors: ['#c0392b']
+});
+print(chartImp);
+
+print(tractFinal)
+
 // ── EXPORTS ───────────────────────────────────────────────────────────────────
 // Export.table.toDrive({
 //   collection: tractFinal,
-//   description: 'Atlanta_TractStats_Summer_2024', // FIX: was 'Phoenix_TractStats_Summer_2024'
+//   description: 'Atlanta_TractStats_Summer_2024',
 //   folder: 'GEE_UHI',
 //   fileFormat: 'CSV',
 //   selectors: ['GEOID', 'LST_C_mean', 'LST_C_max', 'LST_C_stdDev',
 //               'NDVI_mean', 'NDBI_mean', 'pct_developed', 'pct_developed_high',
-//               'pct_vegetation', 'pct_shrub']
+//               'pct_vegetation', 'pct_shrub', 'pct_impervious']
 // });
 
 // Export.image.toDrive({
