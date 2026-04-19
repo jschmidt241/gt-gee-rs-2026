@@ -1,0 +1,5 @@
+/**** Start of imports. If edited, may not auto-convert in the playground. ****/
+var image = ee.Image("projects/computing-in-the-community/assets/20240829");
+/***** End of imports. If edited, may not auto-convert in the playground. *****/
+var atl_image = image
+Map.addLayer(atl_image)
