@@ -11,7 +11,8 @@ var census_tract = ee.FeatureCollection("TIGER/2020/TRACT"),
     image6 = ee.Image("projects/computing-in-the-community/assets/20240618_stack"),
     image7 = ee.Image("projects/computing-in-the-community/assets/20240610_stack"),
     atlanta_boundary = ee.FeatureCollection("projects/computing-in-the-community/assets/atl_boundary"),
-    nlcd = ee.Image("projects/computing-in-the-community/assets/NLCD_LndCov_2024_CU_C1V1");
+    nlcd = ee.Image("projects/computing-in-the-community/assets/NLCD_LndCov_2024_CU_C1V1"),
+    imp_surf = ee.Image("projects/computing-in-the-community/assets/Annual_NLCD_ImpDsc_2024_CU_C1V1");
 /***** End of imports. If edited, may not auto-convert in the playground. *****/
 var study_area = "Atlanta"
 
@@ -243,14 +244,14 @@ var tractStats = stack.reduceRegions({
   collection: tracts,
   reducer: reducer,
   scale: 30,
-  crs: 'EPSG:32612'
+  crs: 'EPSG:32616'
 });
 
 var tractNLCD = nlcdStack.reduceRegions({
   collection: tracts,
   reducer: ee.Reducer.mean(),  // mean of binary = fraction [0–1]
   scale: 30,
-  crs: 'EPSG:32612'
+  crs: 'EPSG:32616'
 });
 
 // Join on system:index (tract GEOID)
@@ -306,15 +307,46 @@ var chartVeg = ui.Chart.feature.byFeature({
 });
 print(chartVeg);
 
-// Export.table.toDrive({
-//   collection: tractFinal,
-//   description: 'Phoenix_TractStats_Summer_2024',
-//   folder: 'GEE_UHI',
-//   fileFormat: 'CSV',
-//   selectors: ['GEOID', 'LST_C_mean', 'LST_C_max', 'LST_C_stdDev',
-//               'NDVI_mean', 'NDBI_mean', 'pct_developed', 'pct_developed_high',
-//               'pct_vegetation', 'pct_shrub']
-// });
+// impervious surfaces
+var imp_surf_image = imp_surf.select('b1').clip(tracts);
+var imp_surface_pct = imp_surf_image.remap(
+  [1, 2], [1, 1], 0
+  ).rename('pct_impervious');
+  
+Map.addLayer(imp_surface_pct);
+
+var tract_imp = imp_surface_pct.reduceRegions({
+  collection: tracts,
+  reducer: ee.Reducer.mean().setOutputs(['pct_impervious']),
+  scale: 30,
+  crs: 'EPSG:32616'
+});
+
+print(tract_imp)
+
+// Join on system:index (tract GEOID)
+var joined2 = ee.Join.saveFirst('imp_surf').apply({
+  primary: tractFinal,
+  secondary: tract_imp,
+  condition: ee.Filter.equals({leftField: 'GEOID', rightField: 'GEOID'})
+});
+
+var tractFinal2 = ee.FeatureCollection(joined2.map(function(g) {
+  var impProps = ee.Feature(g.get('imp_surf'));
+  return g.copyProperties(impProps, ['pct_impervious']);
+}));
+
+print(tractFinal2)
+
+Export.table.toDrive({
+  collection: tractFinal,
+  description: 'Atlanta_TractStats_Summer_2024',
+  folder: 'GEE_UHI',
+  fileFormat: 'CSV',
+  selectors: ['GEOID', 'LST_C_mean', 'LST_C_max', 'LST_C_stdDev',
+              'NDVI_mean', 'NDBI_mean', 'pct_developed', 'pct_developed_high',
+              'pct_vegetation', 'pct_shrub','pct_impervious']
+});
 
 // Export.image.toDrive({
 //   image: lstMean,
@@ -322,5 +354,5 @@ print(chartVeg);
 //   folder:'VizFinalProj',
 //   region:atlanta_boundary,
 //   scale:30,
-//   crs:'EPSG:2240'
+//   crs:'EPSG:32616'
 // });
