@@ -137,6 +137,30 @@ var chartCollinearity = ui.Chart.feature.byFeature({
 });
 print(chartCollinearity);
 
+// ── NLCD PROCESSING ───────────────────────────────────────────────────────────
+var nlcdImage = nlcd.select('b1').clip(tracts);
+
+var developed = nlcdImage.remap(
+  [21, 22, 23, 24], [1, 1, 1, 1], 0
+).rename('pct_developed');
+
+var highDeveloped = nlcdImage.remap(
+  [23, 24], [1, 1], 0
+).rename('pct_developed_high');
+
+var vegetation = nlcdImage.remap(
+  [41, 42, 43, 52, 71], [1, 1, 1, 1, 1], 0
+).rename('pct_vegetation');
+
+var shrub = nlcdImage.remap(
+  [52], [1], 0
+).rename('pct_shrub');
+
+var nlcdStack = developed
+  .addBands(highDeveloped)
+  .addBands(vegetation)
+  .addBands(shrub);
+
 // ── ZONAL STATISTICS ──────────────────────────────────────────────────────────
 var stack = lstMean.addBands(ndviMean).addBands(ndbiMean)
   .rename(['LST_C', 'NDVI', 'NDBI']);
@@ -198,30 +222,6 @@ var chartLSTNDBI = ui.Chart.feature.byFeature({
   colors: ['#e67e22']
 });
 print(chartLSTNDBI);
-
-// ── NLCD PROCESSING ───────────────────────────────────────────────────────────
-var nlcdImage = nlcd.select('b1').clip(tracts);
-
-var developed = nlcdImage.remap(
-  [21, 22, 23, 24], [1, 1, 1, 1], 0
-).rename('pct_developed');
-
-var highDeveloped = nlcdImage.remap(
-  [23, 24], [1, 1], 0
-).rename('pct_developed_high');
-
-var vegetation = nlcdImage.remap(
-  [41, 42, 43, 52, 71], [1, 1, 1, 1, 1], 0
-).rename('pct_vegetation');
-
-var shrub = nlcdImage.remap(
-  [52], [1], 0
-).rename('pct_shrub');
-
-var nlcdStack = developed
-  .addBands(highDeveloped)
-  .addBands(vegetation)
-  .addBands(shrub);
 
 // ── JOIN ──────────────────────────────────────────────────────────────────────
 var joined = ee.Join.saveFirst('nlcd').apply({
