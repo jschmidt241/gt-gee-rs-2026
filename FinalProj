@@ -61,34 +61,22 @@ function applyScaleAndIndices(image) {
   return image.addBands([lst, ndvi, ndbi]);
 }
 
-// ── COLLECTION ───────────────────────────────────────────────────────────────
-// var col = landsat8
-//     .merge(landsat9)
-//     .filterBounds(phoenix)
-//     // .filter(ee.Filter.calendarRange(6, 8, 'month'))
-//     // .filter(ee.Filter.date('2024-06-01', '2024-08-31'))
-//     // .filter(ee.Filter.lt('CLOUD_COVER', 10))
-//     .map(maskClouds)
-//     .map(applyScaleAndIndices);
-
 var col = ee.ImageCollection(images)
 .map(maskClouds)
 .map(applyScaleAndIndices);
 
 print(col)
 
-// ── MEAN COMPOSITES ──────────────────────────────────────────────────────────
+// MEAN COMPOSITES
 var lstMean  = col.select('LST_C').mean().clip(tracts);
 var ndviMean = col.select('NDVI').mean().clip(tracts);
 var ndbiMean = col.select('NDBI').mean().clip(tracts);
 
-// ── VISUALIZE ────────────────────────────────────────────────────────────────
+// VISUALIZE
 Map.addLayer(lstMean,  {min: 25, max: 55, palette: ['blue','yellow','orange','red']}, 'LST (°C)');
 Map.addLayer(ndviMean, {min: -0.1, max: 0.5, palette: ['white','green']}, 'NDVI');
 Map.addLayer(ndbiMean, {min: -0.3, max: 0.3, palette: ['white','brown']}, 'NDBI');
 
-// ── CORRELATION SANITY CHECK ─────────────────────────────────────────────────
-// Stack bands and sample 1000 random points for quick inspection
 var stack = lstMean.addBands(ndviMean).addBands(ndbiMean);
 
 var samples = stack.sample({
@@ -99,7 +87,7 @@ var samples = stack.sample({
   geometries: false
 });
 
-// ── LST vs NDVI ───────────────────────────────────────────────────────────────
+// LST vs NDVI
 var chartNDVI = ui.Chart.feature.byFeature({
   features: samples,
   xProperty: 'NDVI',
@@ -117,7 +105,7 @@ var chartNDVI = ui.Chart.feature.byFeature({
 });
 print(chartNDVI);
 
-// ── LST vs NDBI ───────────────────────────────────────────────────────────────
+// LST vs NDBI
 var chartNDBI = ui.Chart.feature.byFeature({
   features: samples,
   xProperty: 'NDBI',
@@ -135,7 +123,7 @@ var chartNDBI = ui.Chart.feature.byFeature({
 });
 print(chartNDBI);
 
-// ── NDVI vs NDBI (multicollinearity check) ────────────────────────────────────
+// NDVI vs NDBI
 var chartCollinearity = ui.Chart.feature.byFeature({
   features: samples,
   xProperty: 'NDVI',
@@ -154,8 +142,7 @@ var chartCollinearity = ui.Chart.feature.byFeature({
 print(chartCollinearity);
 
 
-
-// ── ZONAL STATISTICS ──────────────────────────────────────────────────────────
+// ZONAL STATISTICS 
 var stack = lstMean.addBands(ndviMean).addBands(ndbiMean)
   .rename(['LST_C', 'NDVI', 'NDBI']);
 
@@ -176,7 +163,7 @@ tractStats = tractStats.filter(ee.Filter.notNull(['LST_C_mean']));
 print('Tract count with valid data:', tractStats.size());
 print('Sample tract:', tractStats.first());
 
-// ── CHARTS ────────────────────────────────────────────────────────────────────
+// CHARTS 
 var chartLSTNDVI = ui.Chart.feature.byFeature({
   features: tractStats,
   xProperty: 'NDVI_mean',
@@ -211,8 +198,6 @@ var chartLSTNDBI = ui.Chart.feature.byFeature({
 });
 print(chartLSTNDBI);
 
-
-
 // NLCD PROCESSING
 var nlcdImage = nlcd.filter(ee.Filter.eq('system:index', '2021')).first()
   .select('landcover')
@@ -242,13 +227,12 @@ var shrub = nlcdImage.remap(
   [52], [1], 0
 ).rename('pct_shrub');
 
-// Stack binary masks — reduceRegions mean on a binary = fractional cover
 var nlcdStack = developed
   .addBands(highDeveloped)
   .addBands(vegetation)
   .addBands(shrub);
 
-// ── ZONAL STATISTICS ──────────────────────────────────────────────────────────
+// ZONAL STATISTICS
 var stack = lstMean.addBands(ndviMean).addBands(ndbiMean)
   .rename(['LST_C', 'NDVI', 'NDBI']);
 
