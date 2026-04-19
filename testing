@@ -4,3 +4,12 @@ var image = ee.Image("projects/computing-in-the-community/assets/20240829");
 var atl_image = image
 var atl_b5 = atl_image.select('b5')
 Map.addLayer(atl_b5)
+
+var histogram = ui.Chart.image.histogram({
+  image: atl_b5,
+  region: atl_b5.geometry(),
+  scale: 30,
+  maxBuckets: 256,
+  maxPixels: 58319566
+});
+print(histogram);
