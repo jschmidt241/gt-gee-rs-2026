@@ -68,9 +68,9 @@ var col = ee.ImageCollection(images)
 print(col)
 
 // MEAN COMPOSITES
-var lstMean  = col.select('LST_C').mean().clip(tracts);
-var ndviMean = col.select('NDVI').mean().clip(tracts);
-var ndbiMean = col.select('NDBI').mean().clip(tracts);
+var lstMean  = col.select('LST_C').median().clip(tracts);
+var ndviMean = col.select('NDVI').median().clip(tracts);
+var ndbiMean = col.select('NDBI').median().clip(tracts);
 
 // VISUALIZE
 Map.addLayer(lstMean,  {min: 25, max: 55, palette: ['blue','yellow','orange','red']}, 'LST (°C)');
@@ -146,7 +146,7 @@ print(chartCollinearity);
 var stack = lstMean.addBands(ndviMean).addBands(ndbiMean)
   .rename(['LST_C', 'NDVI', 'NDBI']);
 
-var reducer = ee.Reducer.mean()
+var reducer = ee.Reducer.median()
   .combine(ee.Reducer.max(), null, true)
   .combine(ee.Reducer.stdDev(), null, true);
 
@@ -158,7 +158,7 @@ var tractStats = stack.reduceRegions({
 });
 
 // Drop tracts with null results (e.g. tracts with no valid pixels)
-tractStats = tractStats.filter(ee.Filter.notNull(['LST_C_mean']));
+tractStats = tractStats.filter(ee.Filter.notNull(['LST_C_median']));
 
 print('Tract count with valid data:', tractStats.size());
 print('Sample tract:', tractStats.first());
@@ -166,14 +166,14 @@ print('Sample tract:', tractStats.first());
 // CHARTS 
 var chartLSTNDVI = ui.Chart.feature.byFeature({
   features: tractStats,
-  xProperty: 'NDVI_mean',
-  yProperties: ['LST_C_mean']
+  xProperty: 'NDVI_median',
+  yProperties: ['LST_C_median']
 })
 .setChartType('ScatterChart')
 .setOptions({
-  title: 'Tract-Level Mean LST vs NDVI in ' + study_area + ' (Summer 2024)',
-  hAxis: {title: 'Mean NDVI'},
-  vAxis: {title: 'Mean LST (°C)'},
+  title: 'Tract-Level Median LST vs NDVI in ' + study_area + ' (Summer 2024)',
+  hAxis: {title: 'Median NDVI'},
+  vAxis: {title: 'Median LST (°C)'},
   pointSize: 3,
   dataOpacity: 0.5,
   trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
@@ -183,14 +183,14 @@ print(chartLSTNDVI);
 
 var chartLSTNDBI = ui.Chart.feature.byFeature({
   features: tractStats,
-  xProperty: 'NDBI_mean',
-  yProperties: ['LST_C_mean']
+  xProperty: 'NDBI_median',
+  yProperties: ['LST_C_median']
 })
 .setChartType('ScatterChart')
 .setOptions({
-  title: 'Tract-Level Mean LST vs NDBI in ' + study_area + ' (Summer 2024)',
-  hAxis: {title: 'Mean NDBI'},
-  vAxis: {title: 'Mean LST (°C)'},
+  title: 'Tract-Level Median LST vs NDBI in ' + study_area + ' (Summer 2024)',
+  hAxis: {title: 'Median NDBI'},
+  vAxis: {title: 'Median LST (°C)'},
   pointSize: 3,
   dataOpacity: 0.5,
   trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
@@ -234,7 +234,7 @@ var nlcdStack = developed
 var stack = lstMean.addBands(ndviMean).addBands(ndbiMean)
   .rename(['LST_C', 'NDVI', 'NDBI']);
 
-var reducer = ee.Reducer.mean()
+var reducer = ee.Reducer.median()
   .combine(ee.Reducer.max(), null, true)
   .combine(ee.Reducer.stdDev(), null, true);
 
@@ -266,7 +266,7 @@ var tractFinal = ee.FeatureCollection(joined.map(function(f) {
   return f.copyProperties(nlcdProps, ['pct_developed', 'pct_developed_high', 'pct_vegetation', 'pct_shrub']);
 }));
 
-tractFinal = tractFinal.filter(ee.Filter.notNull(['LST_C_mean']));
+tractFinal = tractFinal.filter(ee.Filter.notNull(['LST_C_median']));
 
 print('Final tract count:', tractFinal.size());
 print('Sample tract:', tractFinal.first());
@@ -275,13 +275,13 @@ print('Sample tract:', tractFinal.first());
 var chartDeveloped = ui.Chart.feature.byFeature({
   features: tractFinal,
   xProperty: 'pct_developed',
-  yProperties: ['LST_C_mean']
+  yProperties: ['LST_C_median']
 })
 .setChartType('ScatterChart')
 .setOptions({
-  title: 'Tract-Level LST vs Percent Developed Cover in ' + study_area + ' (Summer 2024)',
+  title: 'Tract-Level Median LST vs Percent Developed Cover in ' + study_area + ' (Summer 2024)',
   hAxis: {title: '% Developed (fraction)'},
-  vAxis: {title: 'Mean LST (°C)'},
+  vAxis: {title: 'Median LST (°C)'},
   pointSize: 3,
   dataOpacity: 0.5,
   trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
@@ -292,13 +292,13 @@ print(chartDeveloped);
 var chartVeg = ui.Chart.feature.byFeature({
   features: tractFinal,
   xProperty: 'pct_vegetation',
-  yProperties: ['LST_C_mean']
+  yProperties: ['LST_C_median']
 })
 .setChartType('ScatterChart')
 .setOptions({
-  title: 'Tract-Level LST vs Percent Vegetation Cover in ' + study_area + ' (Summer 2024)',
+  title: 'Tract-Level Median LST vs Percent Vegetation Cover in ' + study_area + ' (Summer 2024)',
   hAxis: {title: '% Vegetation (fraction)'},
-  vAxis: {title: 'Mean LST (°C)'},
+  vAxis: {title: 'Median LST (°C)'},
   pointSize: 3,
   dataOpacity: 0.5,
   trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
@@ -335,15 +335,66 @@ var tractFinal2 = ee.FeatureCollection(joined2.map(function(g) {
   return g.copyProperties(impProps, ['pct_impervious']);
 }));
 
+var chartHighDev = ui.Chart.feature.byFeature({
+  features: tractFinal2,
+  xProperty: 'pct_developed_high',
+  yProperties: ['LST_C_median']
+})
+.setChartType('ScatterChart')
+.setOptions({
+  title: 'Tract-Level Median LST vs Percent High Developed Cover in ' + study_area + ' (Summer 2024)',
+  hAxis: {title: '% Developed High (fraction)'},
+  vAxis: {title: 'Median LST (°C)'},
+  pointSize: 3,
+  dataOpacity: 0.5,
+  trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
+  colors: ['#27ae60']
+});
+print(chartHighDev);
+
+var chartShrub = ui.Chart.feature.byFeature({
+  features: tractFinal2,
+  xProperty: 'pct_shrub',
+  yProperties: ['LST_C_median']
+})
+.setChartType('ScatterChart')
+.setOptions({
+  title: 'Tract-Level Median LST vs Percent Shrub Cover in ' + study_area + ' (Summer 2024)',
+  hAxis: {title: '% Shrub (fraction)'},
+  vAxis: {title: 'Median LST (°C)'},
+  pointSize: 3,
+  dataOpacity: 0.5,
+  trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
+  colors: ['#27ae60']
+});
+print(chartShrub);
+
+var chartImp = ui.Chart.feature.byFeature({
+  features: tractFinal2,
+  xProperty: 'pct_impervious',
+  yProperties: ['LST_C_median']
+})
+.setChartType('ScatterChart')
+.setOptions({
+  title: 'Tract-Level Median LST vs Percent Impervious Surface in ' + study_area + ' (Summer 2024)',
+  hAxis: {title: '% Impervious Surface (fraction)'},
+  vAxis: {title: 'Median LST (°C)'},
+  pointSize: 3,
+  dataOpacity: 0.5,
+  trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
+  colors: ['#27ae60']
+});
+print(chartImp);
+
 print(tractFinal2)
 
 Export.table.toDrive({
   collection: tractFinal2,
-  description: 'Phoenix_TractStats_Summer_2024',
+  description: 'Phoenix_TractStats_Summer_2024_medians',
   folder: 'GEE_UHI',
   fileFormat: 'CSV',
-  selectors: ['GEOID', 'LST_C_mean', 'LST_C_max', 'LST_C_stdDev',
-              'NDVI_mean', 'NDBI_mean', 'pct_developed', 'pct_developed_high',
+  selectors: ['GEOID', 'LST_C_median', 'LST_C_max', 'LST_C_stdDev',
+              'NDVI_median', 'NDBI_median', 'pct_developed', 'pct_developed_high',
               'pct_vegetation', 'pct_shrub','pct_impervious']
 });
 
