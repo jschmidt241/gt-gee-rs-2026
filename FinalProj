@@ -69,9 +69,9 @@ var col = ee.ImageCollection(images)
 print(col)
 
 // MEAN COMPOSITES
-var lstMean  = col.select('LST_C').mean().clip(tracts);
-var ndviMean = col.select('NDVI').mean().clip(tracts);
-var ndbiMean = col.select('NDBI').mean().clip(tracts);
+var lstMean  = col.select('LST_C').median().clip(tracts);
+var ndviMean = col.select('NDVI').median().clip(tracts);
+var ndbiMean = col.select('NDBI').median().clip(tracts);
 
 // VISUALIZE
 Map.addLayer(lstMean,  {min: 25, max: 55, palette: ['blue','yellow','orange','red']}, 'LST (°C)');
@@ -147,7 +147,7 @@ print(chartCollinearity);
 var stack = lstMean.addBands(ndviMean).addBands(ndbiMean)
   .rename(['LST_C', 'NDVI', 'NDBI']);
 
-var reducer = ee.Reducer.mean()
+var reducer = ee.Reducer.median()
   .combine(ee.Reducer.max(), null, true)
   .combine(ee.Reducer.stdDev(), null, true);
 
@@ -172,9 +172,9 @@ var chartLSTNDVI = ui.Chart.feature.byFeature({
 })
 .setChartType('ScatterChart')
 .setOptions({
-  title: 'Tract-Level Mean LST vs NDVI in ' + study_area + ' (Summer 2024)',
-  hAxis: {title: 'Mean NDVI'},
-  vAxis: {title: 'Mean LST (°C)'},
+  title: 'Tract-Level Median LST vs NDVI in ' + study_area + ' (Summer 2024)',
+  hAxis: {title: 'Median NDVI'},
+  vAxis: {title: 'Median LST (°C)'},
   pointSize: 3,
   dataOpacity: 0.5,
   trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
@@ -189,9 +189,9 @@ var chartLSTNDBI = ui.Chart.feature.byFeature({
 })
 .setChartType('ScatterChart')
 .setOptions({
-  title: 'Tract-Level Mean LST vs NDBI in ' + study_area + ' (Summer 2024)',
-  hAxis: {title: 'Mean NDBI'},
-  vAxis: {title: 'Mean LST (°C)'},
+  title: 'Tract-Level Median LST vs NDBI in ' + study_area + ' (Summer 2024)',
+  hAxis: {title: 'Median NDBI'},
+  vAxis: {title: 'Median LST (°C)'},
   pointSize: 3,
   dataOpacity: 0.5,
   trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
@@ -235,7 +235,7 @@ var nlcdStack = developed
 var stack = lstMean.addBands(ndviMean).addBands(ndbiMean)
   .rename(['LST_C', 'NDVI', 'NDBI']);
 
-var reducer = ee.Reducer.mean()
+var reducer = ee.Reducer.median()
   .combine(ee.Reducer.max(), null, true)
   .combine(ee.Reducer.stdDev(), null, true);
 
@@ -280,9 +280,9 @@ var chartDeveloped = ui.Chart.feature.byFeature({
 })
 .setChartType('ScatterChart')
 .setOptions({
-  title: 'Tract-Level LST vs Percent Developed Cover in ' + study_area + ' (Summer 2024)',
+  title: 'Tract-Level Median LST vs Percent Developed Cover in ' + study_area + ' (Summer 2024)',
   hAxis: {title: '% Developed (fraction)'},
-  vAxis: {title: 'Mean LST (°C)'},
+  vAxis: {title: 'Median LST (°C)'},
   pointSize: 3,
   dataOpacity: 0.5,
   trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
@@ -297,9 +297,9 @@ var chartVeg = ui.Chart.feature.byFeature({
 })
 .setChartType('ScatterChart')
 .setOptions({
-  title: 'Tract-Level LST vs Percent Vegetation Cover in ' + study_area + ' (Summer 2024)',
+  title: 'Tract-Level Median LST vs Percent Vegetation Cover in ' + study_area + ' (Summer 2024)',
   hAxis: {title: '% Vegetation (fraction)'},
-  vAxis: {title: 'Mean LST (°C)'},
+  vAxis: {title: 'Median LST (°C)'},
   pointSize: 3,
   dataOpacity: 0.5,
   trendlines: {0: {type: 'linear', showR2: true, visibleInLegend: true}},
@@ -338,15 +338,15 @@ var tractFinal2 = ee.FeatureCollection(joined2.map(function(g) {
 
 print(tractFinal2)
 
-Export.table.toDrive({
-  collection: tractFinal2,
-  description: 'Atlanta_TractStats_Summer_2024',
-  folder: 'GEE_UHI',
-  fileFormat: 'CSV',
-  selectors: ['GEOID', 'LST_C_mean', 'LST_C_max', 'LST_C_stdDev',
-              'NDVI_mean', 'NDBI_mean', 'pct_developed', 'pct_developed_high',
-              'pct_vegetation', 'pct_shrub','pct_impervious']
-});
+// Export.table.toDrive({
+//   collection: tractFinal2,
+//   description: 'Atlanta_TractStats_Summer_2024',
+//   folder: 'GEE_UHI',
+//   fileFormat: 'CSV',
+//   selectors: ['GEOID', 'LST_C_mean', 'LST_C_max', 'LST_C_stdDev',
+//               'NDVI_mean', 'NDBI_mean', 'pct_developed', 'pct_developed_high',
+//               'pct_vegetation', 'pct_shrub','pct_impervious']
+// });
 
 // Export.image.toDrive({
 //   image: lstMean,
