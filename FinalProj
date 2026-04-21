@@ -389,21 +389,21 @@ print(chartImp);
 
 print(tractFinal2)
 
-Export.table.toDrive({
-  collection: tractFinal2,
-  description: 'Atlanta_TractStats_Summer_2024_medians',
-  folder: 'GEE_UHI',
-  fileFormat: 'CSV',
-  selectors: ['GEOID', 'LST_C_median', 'LST_C_max', 'LST_C_stdDev',
-              'NDVI_median', 'NDBI_median', 'pct_developed', 'pct_developed_high',
-              'pct_vegetation', 'pct_shrub','pct_impervious']
-});
-
-// Export.image.toDrive({
-//   image: lstMean,
-//   description: 'atl_lst',
-//   folder:'VizFinalProj',
-//   region:atlanta_boundary,
-//   scale:30,
-//   crs:'EPSG:32616'
+// Export.table.toDrive({
+//   collection: tractFinal2,
+//   description: 'Atlanta_TractStats_Summer_2024_medians',
+//   folder: 'GEE_UHI',
+//   fileFormat: 'CSV',
+//   selectors: ['GEOID', 'LST_C_median', 'LST_C_max', 'LST_C_stdDev',
+//               'NDVI_median', 'NDBI_median', 'pct_developed', 'pct_developed_high',
+//               'pct_vegetation', 'pct_shrub','pct_impervious']
 // });
+
+Export.image.toDrive({
+  image: lstMedian,
+  description: 'atl_lst',
+  folder:'VizFinalProj',
+  region:atlanta_boundary,
+  scale:30,
+  crs:'EPSG:32616'
+});
