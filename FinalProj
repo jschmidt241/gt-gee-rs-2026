@@ -399,10 +399,28 @@ print(tractFinal2)
 //               'pct_vegetation', 'pct_shrub','pct_impervious']
 // });
 
+// Export.image.toDrive({
+//   image: lstMean,
+//   description: 'atl_lst',
+//   folder:'VizFinalProj',
+//   region:atlanta_boundary,
+//   scale:30,
+//   crs:'EPSG:32616'
+// });
+
 Export.image.toDrive({
-  image: lstMedian,
-  description: 'atl_lst',
-  folder:'VizFinalProj',
+  image: ndviMean,
+  description: 'atl_ndvi',
+  folder:'GEE_UHI',
+  region:atlanta_boundary,
+  scale:30,
+  crs:'EPSG:32616'
+});
+
+Export.image.toDrive({
+  image: imp_surface_pct,
+  description: 'atl_imp',
+  folder:'GEE_UHI',
   region:atlanta_boundary,
   scale:30,
   crs:'EPSG:32616'
