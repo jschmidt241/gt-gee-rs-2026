@@ -153,7 +153,7 @@ var tractStats = stack.reduceRegions({
   crs: 'EPSG:32616'
 });
 
-// Drop tracts with null results (e.g. tracts with no valid pixels)
+// Drop tracts with null 
 tractStats = tractStats.filter(ee.Filter.notNull(['LST_C_median']));
 
 print('Tract count with valid data:', tractStats.size());
@@ -234,7 +234,7 @@ var reducer = ee.Reducer.median()
   .combine(ee.Reducer.max(), null, true)
   .combine(ee.Reducer.stdDev(), null, true);
 
-// Run continuous bands and NLCD separately (different reducers), then join
+// run continuous bands and NLCD separately then join
 var tractStats = stack.reduceRegions({
   collection: tracts,
   reducer: reducer,
@@ -244,19 +244,19 @@ var tractStats = stack.reduceRegions({
 
 var tractNLCD = nlcdStack.reduceRegions({
   collection: tracts,
-  reducer: ee.Reducer.mean(),  // mean of binary = fraction [0–1]
+  reducer: ee.Reducer.mean(),
   scale: 30,
   crs: 'EPSG:32616'
 });
 
-// Join on system:index (tract GEOID)
+// join on geoid
 var joined = ee.Join.saveFirst('nlcd').apply({
   primary: tractStats,
   secondary: tractNLCD,
   condition: ee.Filter.equals({leftField: 'GEOID', rightField: 'GEOID'})
 });
 
-// Flatten joined properties back onto each feature
+// collapse back onto each feature
 var tractFinal = ee.FeatureCollection(joined.map(function(f) {
   var nlcdProps = ee.Feature(f.get('nlcd'));
   return f.copyProperties(nlcdProps, ['pct_developed', 'pct_developed_high', 'pct_vegetation', 'pct_shrub']);
@@ -267,7 +267,7 @@ tractFinal = tractFinal.filter(ee.Filter.notNull(['LST_C_median']));
 print('Final tract count:', tractFinal.size());
 print('Sample tract:', tractFinal.first());
 
-// ── NLCD CHARTS ───────────────────────────────────────────────────────────────
+// NLCD charts
 var chartDeveloped = ui.Chart.feature.byFeature({
   features: tractFinal,
   xProperty: 'pct_developed',
@@ -319,7 +319,7 @@ var tract_imp = imp_surface_pct.reduceRegions({
 
 print(tract_imp)
 
-// Join on system:index (tract GEOID)
+// join on geoid
 var joined2 = ee.Join.saveFirst('imp_surf').apply({
   primary: tractFinal,
   secondary: tract_imp,
